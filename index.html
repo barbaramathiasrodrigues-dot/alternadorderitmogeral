@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Alternador de Revezamento — Rivendell OS</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Alpine.js CDN -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+
+  <!-- Firebase Compat (SDK leve para Notion) -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
+  <!-- Google Fonts: Cinzel & Inter & MedievalSharp -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;500;600;700&family=MedievalSharp&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #080b0f;
+      background-image: 
+        radial-gradient(circle at 50% 0%, rgba(212, 175, 55, 0.08) 0%, transparent 65%),
+        radial-gradient(circle at 100% 100%, rgba(16, 185, 129, 0.05) 0%, transparent 50%);
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    .font-epic {
+      font-family: 'Cinzel', serif;
+    }
+
+    .lotr-card {
+      background: linear-gradient(145deg, rgba(18, 23, 32, 0.94), rgba(10, 14, 20, 0.96));
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(212, 175, 55, 0.25);
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .glow-gold {
+      text-shadow: 0 0 12px rgba(212, 175, 55, 0.4);
+    }
+
+    .glow-emerald {
+      text-shadow: 0 0 12px rgba(16, 185, 129, 0.4);
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #080b0f;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(212, 175, 55, 0.3);
+      border-radius: 4px;
+    }
+
+    [x-cloak] { display: none !important; }
+  </style>
+</head>
+<body class="p-3 sm:p-5" x-data="revezamentoApp()">
+
+  <div class="max-w-2xl mx-auto space-y-4">
+
+    <!-- CABEÇALHO DO WIDGET DE REVEZAMENTO -->
+    <header class="lotr-card rounded-2xl p-4 border-amber-500/30 flex items-center justify-between gap-3 relative overflow-hidden">
+      <div class="flex items-center gap-2.5">
+        <span class="text-2xl animate-pulse">🔄</span>
+        <div>
+          <span class="text-[10px] font-bold tracking-widest text-amber-400 uppercase font-epic">Rivendell OS • Revezamento Dinâmico</span>
+          <h1 class="text-base sm:text-lg font-bold font-epic text-amber-300 tracking-wider glow-gold">ALTERNADOR DE REVEZAMENTO</h1>
+        </div>
+      </div>
+
+      <div class="text-right">
+        <span class="text-[10px] text-slate-400 font-mono block">DEMANDAS NO RODÍZIO</span>
+        <span class="text-xs font-bold uppercase font-mono px-2.5 py-0.5 rounded-full border bg-amber-500/20 text-amber-300 border-amber-500/40" x-text="atividades.length + ' Atividades'"></span>
+      </div>
+    </header>
+
+    <!-- RESUMO DO RODÍZIO E SESSÃO -->
+    <section class="lotr-card rounded-2xl p-3 border-amber-500/20 grid grid-cols-2 gap-2 text-center text-xs">
+      <div class="p-2 bg-slate-950/60 rounded-xl border border-slate-800">
+        <span class="text-[10px] text-slate-400 uppercase font-mono block">Foco Atual</span>
+        <span class="font-bold text-amber-300 truncate block mt-0.5" x-text="atividadeAtiva ? atividadeAtiva.nome : 'Nenhum'"></span>
+      </div>
+      <div class="p-2 bg-slate-950/60 rounded-xl border border-slate-800">
+        <span class="text-[10px] text-slate-400 uppercase font-mono block">Tempo na Atividade</span>
+        <span class="font-bold text-emerald-400 font-mono block mt-0.5" x-text="formatarTempo(tempoEmSegundos)"></span>
+      </div>
+    </section>
+
+    <!-- BOTÕES DE SELEÇÃO E EDIÇÃO DAS ATIVIDADES DO RODÍZIO -->
+    <div class="space-y-2">
+      <div class="flex justify-between items-center text-xs font-epic font-bold text-amber-400 px-1">
+        <span>⚔️ Escolha a Atividade para Trocar o Foco:</span>
+        <button @click="adicionarAtividade()" class="text-[10px] text-emerald-400 hover:underline flex items-center gap-1">
+          <span>➕</span> Adicionar Atividade
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5" :class="{'sm:grid-cols-4': atividades.length === 4, 'sm:grid-cols-5': atividades.length >= 5}">
+        <template x-for="(act, idx) in atividades" :key="act.id">
+          <div 
+            class="p-3 rounded-2xl border transition-all flex flex-col justify-between gap-2 relative group"
+            :class="atividadeAtivaIndex === idx ? 'bg-amber-500/20 border-amber-500 text-amber-300 shadow-lg shadow-amber-500/10' : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'">
+            
+            <div class="flex justify-between items-center">
+              <span class="text-xs font-mono font-bold text-amber-500/80" x-text="'#' + (idx + 1)"></span>
+              <button x-show="atividades.length > 2" @click="removerAtividade(idx)" class="text-[10px] text-rose-400/60 hover:text-rose-300 opacity-0 group-hover:opacity-100 transition">✕</button>
+            </div>
+
+            <!-- CAMPO EDITÁVEL DO NOME DA ATIVIDADE -->
+            <div class="space-y-1">
+              <input 
+                type="text" 
+                x-model="act.nome" 
+                @input="salvarEstado()"
+                placeholder="Nome da atividade..."
+                class="w-full bg-slate-950/60 border border-slate-800 rounded-lg p-1.5 text-xs font-bold text-center text-slate-200 focus:outline-none focus:border-amber-500/60">
+            </div>
+
+            <!-- BOTÃO DE ATIVAR O FOCO -->
+            <button 
+              @click="alternarParaAtividade(idx)"
+              class="w-full py-1.5 rounded-xl border text-[11px] font-bold font-epic transition active:scale-95 flex items-center justify-center gap-1"
+              :class="atividadeAtivaIndex === idx ? 'bg-amber-500 text-slate-950 border-amber-400 font-extrabold' : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-amber-500/40'">
+              <span x-text="atividadeAtivaIndex === idx ? '⚡ Em Foco' : '🔄 Alternar'"></span>
+            </button>
+
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- PAINEL CENTRAL DA ATIVIDADE EM EXECUÇÃO -->
+    <main class="lotr-card rounded-2xl p-5 border-amber-500/40 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">⚡</span>
+          <span class="text-xs font-bold uppercase tracking-wider text-amber-400 font-epic" x-text="atividadeAtiva ? atividadeAtiva.nome : 'Nenhuma Atividade'"></span>
+        </div>
+        <span class="text-[10px] text-slate-400 font-mono" x-text="'Iniciado às ' + horaInicio"></span>
+      </div>
+
+      <!-- CRONÔMETRO DE PERMANÊNCIA -->
+      <div class="text-center py-2">
+        <div class="text-5xl sm:text-6xl font-bold font-mono text-amber-400 glow-gold tracking-tight" x-text="formatarTempo(tempoEmSegundos)"></div>
+        <p class="text-xs text-slate-400 mt-2 italic font-medium">"O alternador preserva seu ritmo sem cobrança. Alterne para outra atividade sempre que sentir necessidade."</p>
+      </div>
+
+      <!-- SELETOR RÁPIDO PARA A PRÓXIMA TROCA -->
+      <div class="bg-slate-950/80 p-3 rounded-xl border border-slate-800 space-y-2 text-xs">
+        <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider block text-center">Alternar rapidamente para:</span>
+        <div class="flex flex-wrap justify-center gap-2">
+          <template x-for="(act, idx) in atividades" :key="act.id">
+            <button 
+              x-show="atividadeAtivaIndex !== idx"
+              @click="alternarParaAtividade(idx)" 
+              class="px-3 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 font-bold rounded-xl transition flex items-center gap-1.5 active:scale-95">
+              <span>🔄</span>
+              <span x-text="act.nome"></span>
+            </button>
+          </template>
+        </div>
+      </div>
+    </main>
+
+    <!-- HISTÓRICO MINIMALISTA DOS REVEZAMENTOS DO DIA -->
+    <section class="lotr-card rounded-2xl p-4 border-amber-500/20 space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <h2 class="text-xs font-bold font-epic text-amber-400 flex items-center gap-1.5">
+          <span>📜</span> Histórico de Trocas de Hoje
+        </h2>
+        <button @click="limparHistorico()" x-show="historicoHoje.length" class="text-[10px] text-slate-500 hover:text-red-400 font-semibold">
+          Resetar Histórico
+        </button>
+      </div>
+
+      <div class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+        <template x-for="(ciclo, index) in historicoHoje" :key="index">
+          <div class="p-2 rounded-xl bg-slate-950/60 border border-slate-800/80 flex items-center justify-between text-xs font-mono">
+            <div class="flex items-center gap-2 truncate">
+              <span class="text-base shrink-0">⚡</span>
+              <span class="font-bold text-slate-200" x-text="ciclo.nome"></span>
+            </div>
+            <div class="text-right shrink-0">
+              <span class="font-bold text-amber-400" x-text="ciclo.duracao"></span>
+              <span class="text-[9px] text-slate-500 block" x-text="ciclo.horario"></span>
+            </div>
+          </div>
+        </template>
+
+        <template x-if="historicoHoje.length === 0">
+          <div class="text-center py-4 text-slate-500 text-xs italic">
+            Nenhum revezamento registrado hoje. Selecione um foco acima para iniciar.
+          </div>
+        </template>
+      </div>
+    </section>
+
+    <!-- TOAST DE NOTIFICAÇÃO -->
+    <div x-show="toastMsg" x-transition class="fixed bottom-4 right-4 bg-emerald-950 border border-emerald-500/50 text-emerald-300 text-xs font-bold px-3 py-2 rounded-xl shadow-xl" x-text="toastMsg" x-cloak></div>
+
+  </div>
+
+  <!-- FIREBASE MODULE (PROJETO BENJAMIN-EXPRESS-OS) -->
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyBoCzavo5Poj1kjKZbJ9rUwkLQyyjpMgmI",
+      authDomain: "benjamin-express-os.firebaseapp.com",
+      projectId: "benjamin-express-os",
+      storageBucket: "benjamin-express-os.firebasestorage.app",
+      messagingSenderId: "318003877871",
+      appId: "1:318003877871:web:54f4390f54c7710c5cc81a",
+      measurementId: "G-41JWT5ZN72"
+    };
+
+    if (!firebase.apps.length) {
+      firebase.initializeApp(firebaseConfig);
+    }
+    const db = firebase.firestore();
+
+    function revezamentoApp() {
+      return {
+        atividadeAtivaIndex: 0,
+        tempoEmSegundos: 0,
+        timerInterval: null,
+        horaInicio: '',
+        historicoHoje: [],
+        toastMsg: '',
+
+        // 3 ATIVIDADES INICIAIS EDITÁVEIS
+        atividades: [
+          { id: 'act_1', nome: 'Atividade 1 (Casa/Estudo)' },
+          { id: 'act_2', nome: 'Atividade 2 (Organização)' },
+          { id: 'act_3', nome: 'Atividade 3 (Pausa Ativa)' }
+        ],
+
+        get atividadeAtiva() {
+          return this.atividades[this.atividadeAtivaIndex] || this.atividades[0];
+        },
+
+        init() {
+          this.horaInicio = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+          this.carregarEstado();
+          this.iniciarTimer();
+        },
+
+        iniciarTimer() {
+          if (this.timerInterval) clearInterval(this.timerInterval);
+          this.timerInterval = setInterval(() => {
+            this.tempoEmSegundos++;
+          }, 1000);
+        },
+
+        alternarParaAtividade(index) {
+          if (this.atividadeAtivaIndex === index) return;
+
+          // Salvar o tempo da atividade anterior se durou mais de 5 segundos
+          if (this.tempoEmSegundos >= 5 && this.atividadeAtiva) {
+            this.historicoHoje.unshift({
+              nome: this.atividadeAtiva.nome,
+              duracao: this.formatarTempo(this.tempoEmSegundos),
+              horario: this.horaInicio
+            });
+          }
+
+          this.atividadeAtivaIndex = index;
+          this.tempoEmSegundos = 0;
+          this.horaInicio = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+          
+          this.tocarSomTroca();
+          this.exibirToast(`Alternado para: ${this.atividadeAtiva.nome}`);
+          this.salvarEstado();
+        },
+
+        adicionarAtividade() {
+          const num = this.atividades.length + 1;
+          this.atividades.push({
+            id: 'act_' + Date.now(),
+            nome: 'Atividade ' + num
+          });
+          this.salvarEstado();
+        },
+
+        removerAtividade(index) {
+          if (this.atividades.length <= 2) return;
+          this.atividades.splice(index, 1);
+          if (this.atividadeAtivaIndex >= this.atividades.length) {
+            this.atividadeAtivaIndex = 0;
+          }
+          this.salvarEstado();
+        },
+
+        formatarTempo(segundos) {
+          const m = Math.floor(segundos / 60).toString().padStart(2, '0');
+          const s = (segundos % 60).toString().padStart(2, '0');
+          return `${m}:${s}`;
+        },
+
+        limparHistorico() {
+          this.historicoHoje = [];
+          this.salvarEstado();
+          this.exibirToast('Histórico resetado!');
+        },
+
+        exibirToast(msg) {
+          this.toastMsg = msg;
+          setTimeout(() => this.toastMsg = '', 2500);
+        },
+
+        salvarEstado() {
+          const payload = {
+            atividades: this.atividades,
+            atividadeAtivaIndex: this.atividadeAtivaIndex,
+            historicoHoje: this.historicoHoje,
+            dataHoje: new Date().toLocaleDateString('pt-BR')
+          };
+
+          // Salva no LocalStorage
+          localStorage.setItem('rivendell_revezamento_ritmo', JSON.stringify(payload));
+
+          // Salva no Firebase Firestore
+          try {
+            db.collection("modo_casa").doc("revezamento_ritmo").set({
+              ...payload,
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+          } catch(e) {}
+        },
+
+        carregarEstado() {
+          // 1. Tenta do LocalStorage
+          const salvo = localStorage.getItem('rivendell_revezamento_ritmo');
+          if (salvo) {
+            try {
+              const parsed = JSON.parse(salvo);
+              if (parsed.dataHoje === new Date().toLocaleDateString('pt-BR')) {
+                if (parsed.atividades && parsed.atividades.length) this.atividades = parsed.atividades;
+                if (parsed.historicoHoje) this.historicoHoje = parsed.historicoHoje;
+                if (parsed.atividadeAtivaIndex !== undefined) this.atividadeAtivaIndex = parsed.atividadeAtivaIndex;
+              }
+            } catch(e){}
+          }
+
+          // 2. Tenta do Firestore
+          try {
+            db.collection("modo_casa").doc("revezamento_ritmo").onSnapshot((docSnap) => {
+              if (docSnap.exists) {
+                const data = docSnap.data();
+                if (data && data.dataHoje === new Date().toLocaleDateString('pt-BR')) {
+                  if (data.atividades) this.atividades = data.atividades;
+                  if (data.historicoHoje) this.historicoHoje = data.historicoHoje;
+                }
+              }
+            });
+          } catch(e){}
+        },
+
+        tocarSomTroca() {
+          try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(440, ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + 0.1);
+            gain.gain.setValueAtTime(0.05, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.1);
+          } catch(e){}
+        }
+      }
+    }
+  </script>
+</body>
+</html>
